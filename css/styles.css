@@ -1691,6 +1691,7 @@ a { color: var(--accent-deep); }
   text-align: center;
 }
 .filter-row { flex-basis: 100%; }
+.library-more { align-self: center; margin: 6px 0 4px; }
 
 .quiz-card {
   margin-top: 16px;

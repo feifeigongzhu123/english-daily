@@ -282,7 +282,6 @@
   const libraryPlayBtn = $("#libraryPlayBtn");
   const libraryFilterChips = $("#libraryFilterChips");
   const libraryList = $("#libraryList");
-  const libraryMarkAllBtn = $("#libraryMarkAllBtn");
   const libTotalCount = $("#libTotalCount");
   const libUnfamiliarCount = $("#libUnfamiliarCount");
   const libLearnedCount = $("#libLearnedCount");
@@ -358,6 +357,7 @@
     unfamiliar: loadObject(STORAGE.unfamiliar, {}),
     unitFilter: "all",
     libraryFilter: "all",
+    libraryVisible: 200,
     reviewSession: null,
     calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     passageZhVisible: false,
@@ -1476,16 +1476,18 @@
   /* ---------- Word library ---------- */
 
   function libraryItems() {
-    const book = currentBook();
     const items = [];
-    book.units.forEach((unit) => {
-      unit.words.forEach((word) => {
-        if (!word.cn) return;
-        items.push({
-          bookId: book.id,
-          unitId: unit.id,
-          unitName: unit.name + " · " + unit.title,
-          word: word
+    books.forEach((book) => {
+      book.units.forEach((unit) => {
+        unit.words.forEach((word) => {
+          if (!word.cn) return;
+          items.push({
+            bookId: book.id,
+            bookName: book.short || book.name,
+            unitId: unit.id,
+            unitName: unit.name + " · " + unit.title,
+            word: word
+          });
         });
       });
     });
@@ -1504,7 +1506,6 @@
   }
 
   function renderLibrary() {
-    const book = currentBook();
     const all = libraryItems();
     const unfamiliar = all.filter((item) => isUnfamiliar(item.bookId, item.unitId, item.word.w));
     const learned = all.filter((item) => isLearned(item.bookId, item.unitId, item.word.w));
@@ -1512,7 +1513,9 @@
     if (libTotalCount) libTotalCount.textContent = String(all.length);
     if (libUnfamiliarCount) libUnfamiliarCount.textContent = String(unfamiliar.length);
     if (libLearnedCount) libLearnedCount.textContent = String(learned.length);
-    if (librarySub) librarySub.textContent = book.name + " · 共 " + all.length + " 个单词";
+    if (librarySub) {
+      librarySub.textContent = "全部教材 · 共 " + all.length + " 个单词，跨册统计与连播。";
+    }
 
     if (libraryFilterChips) {
       $$(".style-chip", libraryFilterChips).forEach((button) => {
@@ -1527,16 +1530,19 @@
         ? "还没有标记「不熟」的单词。"
         : state.libraryFilter === "learned"
           ? "还没有标记「已学会」的单词。"
-          : "这本册子还没有单词。";
+          : "词库里还没有单词。";
       libraryList.innerHTML = '<p class="empty-hint">' + hint + "</p>";
       return;
     }
 
-    libraryList.innerHTML = items.map((item, index) => {
+    const visible = Math.min(items.length, state.libraryVisible || 200);
+    const rows = [];
+    for (let index = 0; index < visible; index += 1) {
+      const item = items[index];
       const word = item.word;
       const learnedOn = isLearned(item.bookId, item.unitId, word.w);
       const unfamiliarOn = isUnfamiliar(item.bookId, item.unitId, word.w);
-      return (
+      rows.push(
         '<div class="library-row' + (learnedOn ? " is-learned" : "") + (unfamiliarOn ? " is-unfamiliar" : "") +
         '" data-lib-index="' + index + '">' +
           '<div class="library-text">' +
@@ -1545,7 +1551,7 @@
               (word.ipa ? '<span class="ipa">' + escapeHTML(word.ipa) + "</span>" : "") +
               '<span class="library-cn">' + escapeHTML(word.cn) + "</span>" +
             "</div>" +
-            '<div class="library-unit">' + escapeHTML(item.unitName) + "</div>" +
+            '<div class="library-unit">' + escapeHTML(item.bookName + " · " + item.unitName) + "</div>" +
           "</div>" +
           '<div class="library-actions">' +
             '<button class="mini-btn" type="button" data-lib-action="play" title="朗读" aria-label="朗读 ' + escapeAttr(word.w) + '">🔊</button>' +
@@ -1554,7 +1560,15 @@
           "</div>" +
         "</div>"
       );
-    }).join("");
+    }
+
+    if (items.length > visible) {
+      rows.push(
+        '<button class="btn ghost small library-more" type="button" data-lib-more>显示更多（还有 ' +
+        (items.length - visible) + " 个）</button>"
+      );
+    }
+    libraryList.innerHTML = rows.join("");
   }
 
   async function speakLibraryBlock(word, token) {
@@ -3093,12 +3107,18 @@
         if (!["all", "unfamiliar", "learned"].includes(filter)) return;
         stopLibrary();
         state.libraryFilter = filter;
+        state.libraryVisible = 200;
         renderLibrary();
       });
     }
 
     if (libraryList) {
       libraryList.addEventListener("click", (event) => {
+        if (event.target.closest("[data-lib-more]")) {
+          state.libraryVisible = (state.libraryVisible || 200) + 200;
+          renderLibrary();
+          return;
+        }
         const row = event.target.closest(".library-row");
         if (!row) return;
         const item = libraryFiltered()[Number(row.dataset.libIndex)];
@@ -3126,23 +3146,6 @@
         }
         stopLibrary();
         previewWord(item.word, row, "word");
-      });
-    }
-
-    if (libraryMarkAllBtn) {
-      libraryMarkAllBtn.addEventListener("click", () => {
-        const book = currentBook();
-        const items = libraryItems();
-        if (!items.length) return;
-        const allLearned = items.every((item) => isLearned(book.id, item.unitId, item.word.w));
-        items.forEach((item) => {
-          markLearned(book.id, item.unitId, item.word.w, !allLearned);
-        });
-        showToast(allLearned ? "已取消本册标记" : "本册已全部标记为已学会");
-        renderLibrary();
-        renderWords();
-        updateUnitProgress();
-        if (state.tab === "checkin") renderCheckin();
       });
     }
 
