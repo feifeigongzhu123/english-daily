@@ -72,8 +72,7 @@
 
     <nav class="tabs" id="tabs" aria-label="功能切换">
       <button class="tab active" data-tab="words" type="button"><span aria-hidden="true">📖</span>单词</button>
-      <button class="tab" data-tab="passage" type="button"><span aria-hidden="true">🎧</span>课文跟读</button>
-      <button class="tab" data-tab="review" type="button"><span aria-hidden="true">🧠</span>复习</button>
+      <button class="tab" data-tab="review" type="button"><span aria-hidden="true">📚</span>词库</button>
       <button class="tab" data-tab="checkin" type="button"><span aria-hidden="true">🗓️</span>打卡</button>
     </nav>
 
@@ -121,6 +120,14 @@
               </select>
             </label>
           </div>
+          <div class="mode-row filter-row">
+            <span class="mode-label">筛选</span>
+            <div class="chip-row" id="unitFilterChips">
+              <button class="style-chip active" type="button" data-filter="all">全部</button>
+              <button class="style-chip" type="button" data-filter="unfamiliar">不熟</button>
+              <button class="style-chip" type="button" data-filter="learned">已学会</button>
+            </div>
+          </div>
         </div>
 
         <div class="word-list" id="wordList"></div>
@@ -131,117 +138,37 @@
         </div>
       </section>
 
-      <section class="view" id="view-passage" aria-labelledby="passageTitle">
+      <section class="view" id="view-review" aria-labelledby="libraryTitle">
         <div class="unit-head">
           <div class="unit-heading">
-            <p class="eyebrow">课文跟读</p>
-            <h2 id="passageTitle">My classmates</h2>
-            <p class="unit-sub">先听一遍，再逐句跟读。短文按单元主题编写，可替换为课文原文。</p>
+            <p class="eyebrow">词库</p>
+            <h2 id="libraryTitle">整册单词，随时听</h2>
+            <p class="unit-sub" id="librarySub">全部 / 不熟 / 已学会，一键连播当前筛选。</p>
           </div>
           <div class="unit-actions">
-            <button class="btn primary" id="passagePlayBtn" type="button"><span class="btn-icon">▶</span>播放全文</button>
-            <button class="btn ghost" id="passageZhBtn" type="button">显示译文</button>
-          </div>
-        </div>
-
-        <div class="textbook-card" id="textbookCard">
-          <div class="textbook-head">
-            <div>
-              <p class="eyebrow">教材原文</p>
-              <h3>课文原文与跟读</h3>
-            </div>
-            <span class="textbook-badge">版权归原出版社 · 仅供个人学习</span>
-          </div>
-          <div class="textbook-body" id="textbookBody"></div>
-          <div class="textbook-zh hidden" id="textbookZh"></div>
-          <div class="textbook-empty hidden" id="textbookEmpty">
-            <strong>本单元原文暂未收录</strong>
-            <p>新版教材没有公开的电子文本，官方电子课本需登录且不能直接复制。这里只收录能核对的篇目；未收录的单元，可以先读下面的同主题短文。</p>
-            <div class="textbook-links">
-              <a id="textbookSearch" href="#" target="_blank" rel="noopener">百度搜索原文</a>
-              <a id="textbookSearchBing" href="#" target="_blank" rel="noopener">Bing 搜索原文</a>
-            </div>
-          </div>
-        </div>
-
-        <div class="passage-card">
-          <div class="passage-top">
-            <span class="passage-badge">🎧 轻快朗读</span>
-            <span class="passage-progress" id="passageProgress">0 / 0 句</span>
-          </div>
-          <h3 class="passage-heading">课文正文</h3>
-          <p class="passage-note">以下为本单元主题跟读短文，可在数据文件中替换为教材原文。</p>
-          <div class="passage-body" id="passageBody"></div>
-          <div class="passage-zh hidden" id="passageZh"></div>
-          <div class="passage-examples">
-            <h4>本单元例句</h4>
-            <div id="passageExamples"></div>
-          </div>
-          <div class="passage-tip">💡 小技巧：先听一句，再按 🎙️ 跟读；识别不可用时可以用录音回放。</div>
-        </div>
-      </section>
-
-      <section class="view" id="view-review" aria-labelledby="reviewTitle">
-        <div class="unit-head">
-          <div class="unit-heading">
-            <p class="eyebrow">记忆训练</p>
-            <h2 id="reviewTitle">今天记住，明天还记得</h2>
-            <p class="unit-sub">先主动回忆，再按 1 / 3 / 7 / 14 / 30 天安排复习。</p>
-          </div>
-          <div class="unit-actions">
-            <button class="btn primary" id="startReviewBtn" type="button"><span class="btn-icon">▶</span>开始一组</button>
+            <button class="btn primary" id="libraryPlayBtn" type="button"><span class="btn-icon">▶</span>播放词库</button>
           </div>
         </div>
 
         <div class="review-stats">
-          <div class="review-stat"><span>今日待复习</span><b id="dueCount">0</b><small>个</small></div>
-          <div class="review-stat"><span>错词本</span><b id="wrongCount">0</b><small>个</small></div>
-          <div class="review-stat"><span>已自测</span><b id="reviewedCount">0</b><small>个</small></div>
+          <div class="review-stat"><span>整册单词</span><b id="libTotalCount">0</b><small>个</small></div>
+          <div class="review-stat"><span>不熟</span><b id="libUnfamiliarCount">0</b><small>个</small></div>
+          <div class="review-stat"><span>已学会</span><b id="libLearnedCount">0</b><small>个</small></div>
         </div>
 
         <div class="review-toolbar">
           <div>
-            <span class="setting-label">自测方式</span>
-            <div class="chip-row" id="reviewModeChips">
-              <button class="style-chip active" type="button" data-mode="listening">听音选义</button>
-              <button class="style-chip" type="button" data-mode="choice">看词选义</button>
-              <button class="style-chip" type="button" data-mode="spelling">看义拼写</button>
+            <span class="setting-label">筛选</span>
+            <div class="chip-row" id="libraryFilterChips">
+              <button class="style-chip active" type="button" data-lib-filter="all">全部</button>
+              <button class="style-chip" type="button" data-lib-filter="unfamiliar">不熟</button>
+              <button class="style-chip" type="button" data-lib-filter="learned">已学会</button>
             </div>
           </div>
-          <button class="btn ghost small" id="reviewWrongBtn" type="button">只复习错词</button>
+          <button class="btn ghost small" id="libraryMarkAllBtn" type="button">本册全部标已学会</button>
         </div>
 
-        <div class="quiz-card hidden" id="quizCard">
-          <div class="quiz-top">
-            <span id="quizProgress">1 / 10</span>
-            <span id="quizScore">0 分</span>
-          </div>
-          <div class="quiz-question">
-            <p class="quiz-mode" id="quizModeLabel">听音选义</p>
-            <h3 id="quizPrompt">classmate</h3>
-            <p class="ipa" id="quizIpa"></p>
-            <button class="btn soft small hidden" id="quizAudio" type="button">🔊 听发音</button>
-          </div>
-          <div class="quiz-options" id="quizOptions"></div>
-          <div class="quiz-spelling hidden" id="quizSpelling">
-            <input id="quizInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入英文单词">
-            <button class="btn primary" id="quizSubmit" type="button">提交</button>
-          </div>
-          <div class="quiz-feedback hidden" id="quizFeedback"></div>
-          <div class="quiz-actions">
-            <button class="btn primary hidden" id="quizNext" type="button">下一题</button>
-          </div>
-        </div>
-
-        <div class="memory-tips">
-          <h3>为什么这样记更牢？</h3>
-          <div class="tip-grid">
-            <div class="tip-item"><b>主动回忆</b><p>先想再看答案，比反复读更能加深记忆。</p></div>
-            <div class="tip-item"><b>间隔复习</b><p>在快要忘记时再复习一次，间隔逐渐拉长。</p></div>
-            <div class="tip-item"><b>语境 + 跟读</b><p>把词放进例句，再大声读出来，声音和场景都是线索。</p></div>
-            <div class="tip-item"><b>少量多次</b><p>每天 10 分钟，比一次背一小时更稳。</p></div>
-          </div>
-        </div>
+        <div class="library-list" id="libraryList"></div>
       </section>
 
       <section class="view" id="view-checkin" aria-labelledby="checkinTitle">
@@ -261,7 +188,7 @@
         <div class="daily-card">
           <div class="daily-top"><span>今日学习目标</span><b id="dailyGoalText">0 / 10 个词</b></div>
           <div class="progress-track"><i id="dailyGoalBar"></i></div>
-          <p class="daily-hint" id="dailyGoalHint">去单词页标记已学，或到复习页自测，达到目标后即可打卡。</p>
+          <p class="daily-hint" id="dailyGoalHint">去单词页标记已学会，达到目标后即可打卡。</p>
         </div>
 
         <div class="stats-grid">
@@ -433,7 +360,7 @@
             <p class="setting-hint" id="dataSummary">词库加载中…</p>
             <div class="settings-footer">
               <button class="btn ghost danger" id="resetBtn" type="button">重置学习记录</button>
-              <span class="about">英词通 v1.9.0 · 作者 安得半日闲</span>
+              <span class="about">英词通 v2.0.0 · 作者 安得半日闲</span>
             </div>
           </div>
         </div>
@@ -515,27 +442,15 @@
   <script src="js/new-junior-passages.js"></script>
   <script src="js/new-junior-textbook.js"></script>
   <script src="js/data-junior-2026.js"></script>
-  <script src="js/data-junior-a.js"></script>
-  <script src="js/data-junior-b.js"></script>
-  <script src="js/data-junior-c.js"></script>
   <script src="js/data-senior.js"></script>
   <script src="js/data-senior-b.js"></script>
-  <script src="js/extra-junior-a.js"></script>
-  <script src="js/extra-junior-b.js"></script>
-  <script src="js/extra-junior-c.js"></script>
   <script src="js/extra-senior-a.js"></script>
   <script src="js/extra-senior-b.js"></script>
   <script src="js/extra-senior-c.js"></script>
-  <script src="js/examples-junior-a.js"></script>
-  <script src="js/examples-junior-b.js"></script>
-  <script src="js/examples-junior-c.js"></script>
   <script src="js/examples-senior-a1.js"></script>
   <script src="js/examples-senior-a2.js"></script>
   <script src="js/examples-senior-b.js"></script>
   <script src="js/examples-senior-c.js"></script>
-  <script src="js/icons-junior-a.js"></script>
-  <script src="js/icons-junior-b.js"></script>
-  <script src="js/icons-junior-c.js"></script>
   <script src="js/icons-senior-a1.js"></script>
   <script src="js/icons-senior-a2.js"></script>
   <script src="js/icons-senior-b.js"></script>

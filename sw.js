@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = "english-daily-v1.9.0";
+﻿const CACHE_NAME = "english-daily-v2.0.0";
 
 const ASSETS = [
   "./",
@@ -17,27 +17,15 @@ const ASSETS = [
   "./audio/samples/guy.mp3",
   "./audio/samples/sonia.mp3",
   "./js/data-junior-2026.js",
-  "./js/data-junior-a.js",
-  "./js/data-junior-b.js",
-  "./js/data-junior-c.js",
   "./js/data-senior.js",
   "./js/data-senior-b.js",
-  "./js/extra-junior-a.js",
-  "./js/extra-junior-b.js",
-  "./js/extra-junior-c.js",
   "./js/extra-senior-a.js",
   "./js/extra-senior-b.js",
   "./js/extra-senior-c.js",
-  "./js/examples-junior-a.js",
-  "./js/examples-junior-b.js",
-  "./js/examples-junior-c.js",
   "./js/examples-senior-a1.js",
   "./js/examples-senior-a2.js",
   "./js/examples-senior-b.js",
   "./js/examples-senior-c.js",
-  "./js/icons-junior-a.js",
-  "./js/icons-junior-b.js",
-  "./js/icons-junior-c.js",
   "./js/icons-senior-a1.js",
   "./js/icons-senior-a2.js",
   "./js/icons-senior-b.js",

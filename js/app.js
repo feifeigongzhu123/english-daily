@@ -11,7 +11,8 @@
     learned: "yct.learned.v1",
     checkins: "yct.checkins.v1",
     last: "yct.last.v1",
-    review: "yct.review.v1"
+    review: "yct.review.v1",
+    unfamiliar: "yct.unfamiliar.v1"
   };
 
   const DEFAULT_SETTINGS = {
@@ -241,18 +242,8 @@
   const spellToggle = $("#spellToggle");
   const spellStyleSelect = $("#spellStyleSelect");
 
-  const passageTitle = $("#passageTitle");
-  const passagePlayBtn = $("#passagePlayBtn");
-  const passageZhBtn = $("#passageZhBtn");
-  const textbookBody = $("#textbookBody");
-  const textbookZh = $("#textbookZh");
-  const textbookEmpty = $("#textbookEmpty");
-  const textbookSearch = $("#textbookSearch");
-  const textbookSearchBing = $("#textbookSearchBing");
-  const passageBody = $("#passageBody");
-  const passageZh = $("#passageZh");
-  const passageExamples = $("#passageExamples");
-  const passageProgress = $("#passageProgress");
+  const unitFilterChips = $("#unitFilterChips");
+  const textbookZh = null;
 
   const todayLine = $("#todayLine");
   const checkinBtn = $("#checkinBtn");
@@ -286,25 +277,15 @@
   const badges = $("#badges");
   const streakChip = $("#streakChip");
 
-  const startReviewBtn = $("#startReviewBtn");
-  const dueCount = $("#dueCount");
-  const wrongCount = $("#wrongCount");
-  const reviewedCount = $("#reviewedCount");
-  const reviewModeChips = $("#reviewModeChips");
-  const reviewWrongBtn = $("#reviewWrongBtn");
-  const quizCard = $("#quizCard");
-  const quizProgress = $("#quizProgress");
-  const quizScore = $("#quizScore");
-  const quizModeLabel = $("#quizModeLabel");
-  const quizPrompt = $("#quizPrompt");
-  const quizIpa = $("#quizIpa");
-  const quizAudio = $("#quizAudio");
-  const quizOptions = $("#quizOptions");
-  const quizSpelling = $("#quizSpelling");
-  const quizInput = $("#quizInput");
-  const quizSubmit = $("#quizSubmit");
-  const quizFeedback = $("#quizFeedback");
-  const quizNext = $("#quizNext");
+  const libraryTitle = $("#libraryTitle");
+  const librarySub = $("#librarySub");
+  const libraryPlayBtn = $("#libraryPlayBtn");
+  const libraryFilterChips = $("#libraryFilterChips");
+  const libraryList = $("#libraryList");
+  const libraryMarkAllBtn = $("#libraryMarkAllBtn");
+  const libTotalCount = $("#libTotalCount");
+  const libUnfamiliarCount = $("#libUnfamiliarCount");
+  const libLearnedCount = $("#libLearnedCount");
 
   const player = $("#player");
   const playerWord = $("#playerWord");
@@ -374,6 +355,9 @@
     learned: loadObject(STORAGE.learned, {}),
     checkins: loadArray(STORAGE.checkins),
     review: loadObject(STORAGE.review, {}),
+    unfamiliar: loadObject(STORAGE.unfamiliar, {}),
+    unitFilter: "all",
+    libraryFilter: "all",
     reviewSession: null,
     calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     passageZhVisible: false,
@@ -389,13 +373,15 @@
     }
   };
 
-  const passagePlay = { playing: false, generation: 0 };
-  let passageSentences = [];
-  let passageExampleSentences = [];
-  let textbookLines = [];
   let previewToken = 0;
   let toastTimer = null;
   let shareTone = 0;
+  let libraryPlaying = false;
+  let libraryGeneration = 0;
+
+  /* 课文跟读功能已移除，保留空实现以兼容旧调用。 */
+  function renderPassage() {}
+  function stopPassage() {}
 
   const synth = window.speechSynthesis || null;
   const speechSupported = !!synth && typeof SpeechSynthesisUtterance !== "undefined";
@@ -534,6 +520,34 @@
     return !!state.learned[wordKey(bookId, unitId, word)];
   }
 
+  function isUnfamiliar(bookId, unitId, word) {
+    return !!state.unfamiliar[wordKey(bookId, unitId, word)];
+  }
+
+  function markLearned(bookId, unitId, word, on) {
+    const key = wordKey(bookId, unitId, word);
+    if (on) {
+      state.learned[key] = Date.now();
+      delete state.unfamiliar[key];
+    } else {
+      delete state.learned[key];
+    }
+    saveObject(STORAGE.learned, state.learned);
+    saveObject(STORAGE.unfamiliar, state.unfamiliar);
+  }
+
+  function markUnfamiliar(bookId, unitId, word, on) {
+    const key = wordKey(bookId, unitId, word);
+    if (on) {
+      state.unfamiliar[key] = Date.now();
+      delete state.learned[key];
+    } else {
+      delete state.unfamiliar[key];
+    }
+    saveObject(STORAGE.unfamiliar, state.unfamiliar);
+    saveObject(STORAGE.learned, state.learned);
+  }
+
   function learnedCountInUnit(book, unit) {
     return unit.words.filter((word) => isLearned(book.id, unit.id, word.w)).length;
   }
@@ -581,9 +595,8 @@
     renderBookMeta();
     renderUnitHeader();
     renderWords();
-    renderPassage();
     renderCheckin();
-    renderReview();
+    renderLibrary();
     updateLayoutUI();
     updateSettingsUI();
     updatePlayerUI();
@@ -754,14 +767,36 @@
     const unit = currentUnit();
     renderUnitHeader();
 
-    wordList.innerHTML = unit.words.map((word, index) =>
-      wordRowHTML(word, index, book.id, unit.id)
-    ).join("");
+    const filter = state.unitFilter || "all";
+    const rows = [];
+    unit.words.forEach((word, index) => {
+      if (filter === "learned" && !isLearned(book.id, unit.id, word.w)) return;
+      if (filter === "unfamiliar" && !isUnfamiliar(book.id, unit.id, word.w)) return;
+      rows.push(wordRowHTML(word, index, book.id, unit.id));
+    });
+
+    if (!rows.length) {
+      const hint = filter === "learned"
+        ? "本单元还没有标记「已学会」的单词。"
+        : filter === "unfamiliar"
+          ? "本单元还没有标记「不熟」的单词。"
+          : "本单元还没有单词。";
+      wordList.innerHTML = '<p class="empty-hint">' + hint + "</p>";
+    } else {
+      wordList.innerHTML = rows.join("");
+    }
+
+    if (unitFilterChips) {
+      $$(".style-chip", unitFilterChips).forEach((button) => {
+        button.classList.toggle("active", button.dataset.filter === filter);
+      });
+    }
     prefetchUnitAudio(unit);
   }
 
   function wordRowHTML(word, index, bookId, unitId) {
     const learned = isLearned(bookId, unitId, word.w);
+    const unfamiliar = isUnfamiliar(bookId, unitId, word.w);
     const colors = tileColors(word.w);
     const icon = word.icon || word.w.charAt(0).toUpperCase();
     const hasPhoto = !!word.image;
@@ -802,7 +837,8 @@
           '<button class="mini-btn play-word" type="button" data-action="play-word" title="朗读单词" aria-label="朗读单词 ' + escapeAttr(word.w) + '">🔊</button>' +
           sentenceButton +
           '<button class="mini-btn shadow" type="button" data-action="shadow-word" title="跟读" aria-label="跟读 ' + escapeAttr(word.w) + '">🎙️</button>' +
-          '<button class="mini-btn learned' + (learned ? " on" : "") + '" type="button" data-action="toggle-learned" title="标记已学" aria-label="标记已学">✓</button>' +
+          '<button class="mini-btn unfamiliar' + (unfamiliar ? " on" : "") + '" type="button" data-action="toggle-unfamiliar" title="标记不熟" aria-label="标记不熟">😕</button>' +
+          '<button class="mini-btn learned' + (learned ? " on" : "") + '" type="button" data-action="toggle-learned" title="标记已学会" aria-label="标记已学会">✓</button>' +
         "</div>" +
       "</div>"
     );
@@ -821,13 +857,27 @@
 
   function toggleLearned(word, button) {
     const key = wordKey(state.bookId, state.unitId, word.w);
-    if (state.learned[key]) delete state.learned[key];
-    else state.learned[key] = Date.now();
+    const next = !state.learned[key];
+    markLearned(state.bookId, state.unitId, word.w, next);
+    button.classList.toggle("on", next);
+    showToast(next ? "已标记为已学会" : "已取消已学会");
+    refreshAfterStatusChange();
+  }
 
-    saveObject(STORAGE.learned, state.learned);
-    button.classList.toggle("on", !!state.learned[key]);
+  function toggleUnfamiliar(word, button) {
+    const key = wordKey(state.bookId, state.unitId, word.w);
+    const next = !state.unfamiliar[key];
+    markUnfamiliar(state.bookId, state.unitId, word.w, next);
+    button.classList.toggle("on", next);
+    showToast(next ? "已标记为不熟" : "已取消不熟");
+    refreshAfterStatusChange();
+  }
+
+  function refreshAfterStatusChange() {
     updateUnitProgress();
     if (state.tab === "checkin") renderCheckin();
+    if (state.unitFilter !== "all" || state.tab === "review") renderWords();
+    if (state.tab === "review") renderLibrary();
   }
 
   function toggleAllLearned() {
@@ -847,141 +897,6 @@
     renderCheckin();
     if (state.player.playing && currentQueueItem()) highlightQueueItem(currentQueueItem(), false);
     showToast(all ? "已取消本单元标记" : "本单元已全部标记");
-  }
-
-  /* ---------- Render: passage ---------- */
-
-  function renderPassage() {
-    const book = currentBook();
-    const unit = currentUnit();
-    passageTitle.textContent = unit.title;
-    const passageEn = (unit.passage && unit.passage.en) || "本单元跟读短文正在补充。";
-    const passageZhText = (unit.passage && unit.passage.zh) || "译文待补。";
-
-    const textbook = unit.textbook;
-    textbookLines = [];
-    if (textbook && textbook.en) {
-      textbookLines = textbook.en.split("\n").map((line) => {
-        const text = line.trim();
-        return {
-          text: text,
-          speech: text.replace(/^[^:]{1,24}:\s*/, "")
-        };
-      }).filter((line) => line.text);
-      textbookBody.innerHTML = textbookLines.map((line, index) =>
-        '<div class="textbook-line">' +
-          '<button class="mini-btn" type="button" data-tb-play="' + index + '" title="朗读这一句" aria-label="朗读这一句">▶</button>' +
-          '<span>' + escapeHTML(line.text) + "</span>" +
-          '<button class="mini-btn" type="button" data-tb-shadow="' + index + '" title="跟读这一句" aria-label="跟读这一句">🎙️</button>' +
-        "</div>"
-      ).join("");
-      textbookZh.textContent = textbook.zh || "中文译文暂未收录。";
-      textbookZh.classList.toggle("hidden", !state.passageZhVisible);
-      textbookEmpty.classList.add("hidden");
-    } else {
-      textbookBody.innerHTML = "";
-      textbookZh.textContent = "";
-      textbookZh.classList.add("hidden");
-      textbookEmpty.classList.remove("hidden");
-      const query = [book.series, book.name, unit.name, unit.title, "课文原文"].join(" ");
-      textbookSearch.href = "https://www.baidu.com/s?wd=" + encodeURIComponent(query);
-      if (textbookSearchBing) {
-        textbookSearchBing.href = "https://www.bing.com/search?q=" + encodeURIComponent(query);
-      }
-    }
-    passageSentences = splitSentences(passageEn);
-    passageBody.innerHTML = passageSentences.map((sentence, index) =>
-      '<div class="sentence" data-index="' + index + '">' +
-        '<span class="sentence-index">' + (index + 1) + "</span>" +
-        '<span class="sentence-text">' + escapeHTML(sentence) + "</span>" +
-        '<span class="sentence-actions">' +
-          '<button class="mini-btn" type="button" data-action="play-sentence" title="朗读这一句" aria-label="朗读这一句">▶</button>' +
-          '<button class="mini-btn" type="button" data-action="shadow-sentence" title="跟读这一句" aria-label="跟读这一句">🎙️</button>' +
-        "</span>" +
-      "</div>"
-    ).join("");
-
-    passageZh.textContent = passageZhText;
-    passageZh.classList.toggle("hidden", !state.passageZhVisible);
-    passageZhBtn.textContent = state.passageZhVisible ? "隐藏译文" : "显示译文";
-    passageProgress.textContent = "0 / " + passageSentences.length + " 句";
-    passagePlayBtn.innerHTML = '<span class="btn-icon">▶</span>播放全文';
-    passagePlay.playing = false;
-
-    const examples = unit.words.filter((word) => word.en).slice(0, 8);
-    passageExampleSentences = examples.map((word) => word.en);
-    passageExamples.innerHTML = examples.length
-      ? examples.map((word, index) =>
-          '<div class="passage-example">' +
-            '<button class="mini-btn" type="button" data-example-play="' + index + '" title="朗读例句" aria-label="朗读例句">▶</button>' +
-            '<span>' + highlightWord(word.en, word.w) + "</span>" +
-            '<button class="mini-btn" type="button" data-example-shadow="' + index + '" title="跟读例句" aria-label="跟读例句">🎙️</button>' +
-          "</div>"
-        ).join("")
-      : '<p class="passage-note">本单元暂无可跟读例句。</p>';
-  }
-
-  function splitSentences(text) {
-    const matches = String(text).match(/[^.!?]+[.!?]+["']?/g);
-    const list = matches ? matches.map((s) => s.trim()).filter(Boolean) : [String(text).trim()];
-    return list.length ? list : [String(text)];
-  }
-
-  function highlightSentence(index, scroll) {
-    $$(".sentence", passageBody).forEach((el) => {
-      el.classList.toggle("active", Number(el.dataset.index) === index);
-    });
-    passageProgress.textContent = (index + 1) + " / " + passageSentences.length + " 句";
-    if (scroll) {
-      const el = passageBody.querySelector('.sentence[data-index="' + index + '"]');
-      if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-  }
-
-  async function playPassageSentence(index) {
-    stopPlayer(true);
-    stopPassage();
-    const text = passageSentences[index];
-    if (!text) return;
-    const token = ++passagePlay.generation;
-    highlightSentence(index, true);
-    await speakAsync(text, sentenceRate());
-    if (token === passagePlay.generation) {
-      /* keep the active highlight so the reader can compare */
-    }
-  }
-
-  async function playPassageAll() {
-    if (passagePlay.playing) {
-      stopPassage();
-      return;
-    }
-    stopPlayer(true);
-    const token = ++passagePlay.generation;
-    passagePlay.playing = true;
-    passagePlayBtn.innerHTML = '<span class="btn-icon">⏸</span>暂停';
-
-    for (let i = 0; i < passageSentences.length; i += 1) {
-      if (token !== passagePlay.generation || !passagePlay.playing) return;
-      highlightSentence(i, true);
-      await speakAsync(passageSentences[i], sentenceRate());
-      if (token !== passagePlay.generation) return;
-      await wait(430);
-    }
-
-    if (token === passagePlay.generation) {
-      passagePlay.playing = false;
-      passagePlayBtn.innerHTML = '<span class="btn-icon">▶</span>播放全文';
-    }
-  }
-
-  function stopPassage() {
-    const wasPlaying = passagePlay.playing;
-    passagePlay.generation += 1;
-    passagePlay.playing = false;
-    if (wasPlaying) speechCancel();
-    passagePlayBtn.innerHTML = '<span class="btn-icon">▶</span>播放全文';
-    $$(".sentence.active", passageBody).forEach((el) => el.classList.remove("active"));
   }
 
   /* ---------- Render: check-in ---------- */
@@ -1558,357 +1473,150 @@
     return date.getFullYear() + "年" + (date.getMonth() + 1) + "月" + date.getDate() + "日 · 星期" + weekdays[date.getDay()];
   }
 
-  /* ---------- Review and spaced repetition ---------- */
+  /* ---------- Word library ---------- */
 
-  function allReviewItems() {
+  function libraryItems() {
+    const book = currentBook();
     const items = [];
-    books.forEach((book) => {
-      book.units.forEach((unit) => {
-        unit.words.forEach((word) => {
-          if (!word.cn) return;
-          items.push({
-            bookId: book.id,
-            bookName: book.name,
-            unitId: unit.id,
-            unitName: unit.name + " · " + unit.title,
-            word: word
-          });
+    book.units.forEach((unit) => {
+      unit.words.forEach((word) => {
+        if (!word.cn) return;
+        items.push({
+          bookId: book.id,
+          unitId: unit.id,
+          unitName: unit.name + " · " + unit.title,
+          word: word
         });
       });
     });
     return items;
   }
 
-  function reviewKey(item) {
-    return item.bookId + "/" + item.unitId + "/" + item.word.w;
+  function libraryMatches(item, filter) {
+    if (filter === "learned") return isLearned(item.bookId, item.unitId, item.word.w);
+    if (filter === "unfamiliar") return isUnfamiliar(item.bookId, item.unitId, item.word.w);
+    return true;
   }
 
-  function reviewStats() {
-    const all = allReviewItems();
-    const today = dateKey(new Date());
-    let due = 0;
-    let wrong = 0;
-    let reviewed = 0;
-    all.forEach((item) => {
-      const record = state.review[reviewKey(item)];
-      if (!record) return;
-      reviewed += 1;
-      if (record.due && record.due <= today) due += 1;
-      if (record.lastWrong) wrong += 1;
-    });
-    return { all: all, due: due, wrong: wrong, reviewed: reviewed };
+  function libraryFiltered() {
+    const filter = state.libraryFilter || "all";
+    return libraryItems().filter((item) => libraryMatches(item, filter));
   }
 
-  function updateReviewStats() {
-    const stats = reviewStats();
-    if (dueCount) dueCount.textContent = stats.due;
-    if (wrongCount) wrongCount.textContent = stats.wrong;
-    if (reviewedCount) reviewedCount.textContent = stats.reviewed;
+  function renderLibrary() {
+    const book = currentBook();
+    const all = libraryItems();
+    const unfamiliar = all.filter((item) => isUnfamiliar(item.bookId, item.unitId, item.word.w));
+    const learned = all.filter((item) => isLearned(item.bookId, item.unitId, item.word.w));
+
+    if (libTotalCount) libTotalCount.textContent = String(all.length);
+    if (libUnfamiliarCount) libUnfamiliarCount.textContent = String(unfamiliar.length);
+    if (libLearnedCount) libLearnedCount.textContent = String(learned.length);
+    if (librarySub) librarySub.textContent = book.name + " · 共 " + all.length + " 个单词";
+
+    if (libraryFilterChips) {
+      $$(".style-chip", libraryFilterChips).forEach((button) => {
+        button.classList.toggle("active", button.dataset.libFilter === (state.libraryFilter || "all"));
+      });
+    }
+
+    if (!libraryList) return;
+    const items = libraryFiltered();
+    if (!items.length) {
+      const hint = state.libraryFilter === "unfamiliar"
+        ? "还没有标记「不熟」的单词。"
+        : state.libraryFilter === "learned"
+          ? "还没有标记「已学会」的单词。"
+          : "这本册子还没有单词。";
+      libraryList.innerHTML = '<p class="empty-hint">' + hint + "</p>";
+      return;
+    }
+
+    libraryList.innerHTML = items.map((item, index) => {
+      const word = item.word;
+      const learnedOn = isLearned(item.bookId, item.unitId, word.w);
+      const unfamiliarOn = isUnfamiliar(item.bookId, item.unitId, word.w);
+      return (
+        '<div class="library-row' + (learnedOn ? " is-learned" : "") + (unfamiliarOn ? " is-unfamiliar" : "") +
+        '" data-lib-index="' + index + '">' +
+          '<div class="library-text">' +
+            '<div class="library-top">' +
+              '<span class="library-word">' + escapeHTML(word.w) + "</span>" +
+              (word.ipa ? '<span class="ipa">' + escapeHTML(word.ipa) + "</span>" : "") +
+              '<span class="library-cn">' + escapeHTML(word.cn) + "</span>" +
+            "</div>" +
+            '<div class="library-unit">' + escapeHTML(item.unitName) + "</div>" +
+          "</div>" +
+          '<div class="library-actions">' +
+            '<button class="mini-btn" type="button" data-lib-action="play" title="朗读" aria-label="朗读 ' + escapeAttr(word.w) + '">🔊</button>' +
+            '<button class="mini-btn unfamiliar' + (unfamiliarOn ? " on" : "") + '" type="button" data-lib-action="unfamiliar" title="标记不熟" aria-label="标记不熟">😕</button>' +
+            '<button class="mini-btn learned' + (learnedOn ? " on" : "") + '" type="button" data-lib-action="learned" title="标记已学会" aria-label="标记已学会">✓</button>' +
+          "</div>" +
+        "</div>"
+      );
+    }).join("");
   }
 
-  function updateReviewModeChips() {
-    if (!reviewModeChips) return;
-    $$(".style-chip", reviewModeChips).forEach((button) => {
-      button.classList.toggle("active", button.dataset.mode === state.settings.reviewMode);
-    });
+  async function speakLibraryBlock(word, token) {
+    const repeat = Math.max(1, Math.min(3, Number(state.settings.wordRepeat) || 2));
+    for (let i = 0; i < repeat; i += 1) {
+      if (token !== libraryGeneration || !libraryPlaying) return false;
+      await speakAsync(word.w, wordRate(), { cancel: false });
+      if (i < repeat - 1) await wait(240);
+    }
+    if ((state.settings.wordMode === "meaning" || state.settings.wordMode === "both") && word.cn) {
+      if (token !== libraryGeneration || !libraryPlaying) return false;
+      await speakAsync(word.cn, sentenceRate(), { cancel: false });
+    }
+    if ((state.settings.wordMode === "example" || state.settings.wordMode === "both") && word.en) {
+      if (token !== libraryGeneration || !libraryPlaying) return false;
+      await speakAsync(word.en, sentenceRate(), { cancel: false });
+    }
+    return true;
   }
 
-  function renderReview() {
-    updateReviewStats();
-    updateReviewModeChips();
-    if (!state.reviewSession) quizCard.classList.add("hidden");
-  }
-
-  function startReview(onlyWrong) {
+  async function playLibrary() {
+    if (libraryPlaying) {
+      stopLibrary();
+      return;
+    }
     stopPlayer(true);
-    stopPassage();
-    const all = allReviewItems();
-    const today = dateKey(new Date());
-    let pool = [];
-
-    if (onlyWrong) {
-      pool = all.filter((item) => {
-        const record = state.review[reviewKey(item)];
-        return record && record.lastWrong;
-      });
-      if (!pool.length) {
-        showToast("错词本是空的，先做一组自测吧");
-        return;
-      }
-    } else {
-      pool = all.filter((item) => {
-        const record = state.review[reviewKey(item)];
-        return record && record.due <= today;
-      });
-
-      const addUnique = (items) => {
-        const keys = new Set(pool.map(reviewKey));
-        items.forEach((item) => {
-          const key = reviewKey(item);
-          if (!keys.has(key)) {
-            keys.add(key);
-            pool.push(item);
-          }
-        });
-      };
-
-      if (pool.length < 10) {
-        const book = currentBook();
-        const unit = currentUnit();
-        addUnique(all.filter((item) =>
-          item.bookId === book.id && item.unitId === unit.id && !state.review[reviewKey(item)]
-        ));
-      }
-      if (pool.length < 10) {
-        const book = currentBook();
-        addUnique(all.filter((item) => item.bookId === book.id && !state.review[reviewKey(item)]));
-      }
-      if (pool.length < 10) {
-        addUnique(all.filter((item) => {
-          const record = state.review[reviewKey(item)];
-          return record && record.lastWrong;
-        }));
-      }
-      if (pool.length < 10) {
-        addUnique(all.filter((item) => !state.review[reviewKey(item)]));
-      }
-      if (pool.length < 10) {
-        addUnique(all);
-      }
-    }
-
-    const queue = shuffle(pool.slice()).slice(0, 10);
-    if (!queue.length) {
-      showToast("暂时没有可复习的单词");
+    const items = libraryFiltered();
+    if (!items.length) {
+      showToast("当前筛选下没有单词");
       return;
     }
+    libraryPlaying = true;
+    const token = ++libraryGeneration;
+    if (libraryPlayBtn) libraryPlayBtn.innerHTML = '<span class="btn-icon">⏸</span>停止播放';
 
-    state.reviewSession = {
-      items: queue,
-      index: 0,
-      correct: 0,
-      answered: false,
-      mode: state.settings.reviewMode,
-      onlyWrong: !!onlyWrong,
-      finished: false
-    };
-    quizCard.classList.remove("hidden");
-    quizCard.scrollIntoView({ block: "start", behavior: "smooth" });
-    renderQuizQuestion();
-  }
-
-  function shuffle(list) {
-    for (let i = list.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = list[i];
-      list[i] = list[j];
-      list[j] = temp;
+    for (let i = 0; i < items.length; i += 1) {
+      if (token !== libraryGeneration || !libraryPlaying) return;
+      highlightLibraryRow(i);
+      const ok = await speakLibraryBlock(items[i].word, token);
+      if (!ok) return;
+      await wait(Math.max(260, Math.round((Number(state.settings.gap) || 900) * 0.5)));
     }
-    return list;
+    if (token === libraryGeneration) stopLibrary();
   }
 
-  function buildChoiceOptions(word) {
-    const all = allReviewItems();
-    const options = [word.cn];
-    const seen = new Set(options);
-    shuffle(all.slice()).forEach((item) => {
-      if (options.length >= 4) return;
-      const cn = item.word.cn;
-      if (!cn || seen.has(cn)) return;
-      seen.add(cn);
-      options.push(cn);
+  function stopLibrary() {
+    libraryPlaying = false;
+    libraryGeneration += 1;
+    speechCancel();
+    if (libraryPlayBtn) libraryPlayBtn.innerHTML = '<span class="btn-icon">▶</span>播放词库';
+    if (libraryList) {
+      $$(".library-row.playing", libraryList).forEach((row) => row.classList.remove("playing"));
+    }
+  }
+
+  function highlightLibraryRow(index) {
+    if (!libraryList) return;
+    $$(".library-row", libraryList).forEach((row) => {
+      row.classList.toggle("playing", Number(row.dataset.libIndex) === index);
     });
-    return shuffle(options);
-  }
-
-  function currentReviewItem() {
-    const session = state.reviewSession;
-    if (!session) return null;
-    return session.items[session.index] || null;
-  }
-
-  function renderQuizQuestion() {
-    const session = state.reviewSession;
-    if (!session) return;
-    if (session.finished) return;
-    if (session.index >= session.items.length) {
-      finishReview();
-      return;
-    }
-
-    const item = currentReviewItem();
-    if (!item) {
-      finishReview();
-      return;
-    }
-    const word = item.word;
-    const mode = state.settings.reviewMode;
-    session.mode = mode;
-    session.answered = false;
-
-    quizProgress.textContent = (session.index + 1) + " / " + session.items.length;
-    quizScore.textContent = session.correct + " 分";
-    quizNext.classList.add("hidden");
-    quizFeedback.classList.add("hidden");
-    quizFeedback.innerHTML = "";
-    quizAudio.classList.add("hidden");
-    quizSpelling.classList.add("hidden");
-    quizOptions.classList.remove("hidden");
-    quizOptions.innerHTML = "";
-    quizPrompt.classList.remove("hidden");
-    quizIpa.classList.remove("hidden");
-
-    if (mode === "spelling") {
-      quizModeLabel.textContent = "看义拼写";
-      quizPrompt.textContent = word.cn;
-      const firstLetter = word.w.charAt(0).toUpperCase();
-      quizIpa.textContent = (word.pos ? word.pos + " · " : "") + firstLetter + "… (" + word.w.length + " 个字母)";
-      quizIpa.classList.remove("hidden");
-      quizOptions.classList.add("hidden");
-      quizSpelling.classList.remove("hidden");
-      quizInput.value = "";
-      setTimeout(() => quizInput.focus(), 80);
-      return;
-    }
-
-    const options = buildChoiceOptions(word);
-    quizOptions.innerHTML = options.map((cn) =>
-      '<button class="quiz-option" type="button" data-cn="' + escapeAttr(cn) + '">' + escapeHTML(cn) + "</button>"
-    ).join("");
-    quizIpa.textContent = word.ipa || "";
-    quizIpa.classList.toggle("hidden", !word.ipa);
-
-    if (mode === "listening") {
-      quizModeLabel.textContent = "听音选义";
-      quizPrompt.textContent = "听一听，选择正确意思";
-      quizIpa.classList.add("hidden");
-      quizAudio.classList.remove("hidden");
-      const sessionAtStart = session;
-      const indexAtStart = session.index;
-      setTimeout(() => {
-        if (state.reviewSession === sessionAtStart && sessionAtStart.index === indexAtStart && !sessionAtStart.answered) {
-          speakAsync(word.w, wordRate());
-        }
-      }, 320);
-    } else {
-      quizModeLabel.textContent = "看词选义";
-      quizPrompt.textContent = word.w;
-    }
-  }
-
-  function showQuizFeedback(correct, item, chosen) {
-    const word = item.word;
-    const parts = [];
-    parts.push("<b>" + (correct ? "答对了！" : "再记一次") + "</b>");
-    parts.push("<p>" + escapeHTML(word.w) + (word.ipa ? " " + escapeHTML(word.ipa) : "") + " · " + escapeHTML(word.cn) + "</p>");
-    if (word.en) parts.push('<p class="quiz-example">' + highlightWord(word.en, word.w) + "</p>");
-    if (!correct && chosen) parts.push('<p class="quiz-chosen">你的答案：' + escapeHTML(chosen) + "</p>");
-    quizFeedback.innerHTML = parts.join("");
-    quizFeedback.classList.remove("hidden");
-    quizNext.classList.remove("hidden");
-    quizNext.textContent = state.reviewSession && state.reviewSession.index >= state.reviewSession.items.length - 1
-      ? "查看结果"
-      : "下一题";
-  }
-
-  function answerChoice(chosen) {
-    const session = state.reviewSession;
-    if (!session || session.answered) return;
-    const item = currentReviewItem();
-    if (!item) return;
-    session.answered = true;
-    const correct = chosen === item.word.cn;
-    if (correct) session.correct += 1;
-    recordReview(item, correct);
-    $$(".quiz-option", quizOptions).forEach((button) => {
-      button.disabled = true;
-      if (button.dataset.cn === item.word.cn) button.classList.add("correct");
-      else if (button.dataset.cn === chosen) button.classList.add("wrong");
-    });
-    quizScore.textContent = session.correct + " 分";
-    showQuizFeedback(correct, item, correct ? "" : chosen);
-  }
-
-  function answerSpelling() {
-    const session = state.reviewSession;
-    if (!session || session.answered) return;
-    const item = currentReviewItem();
-    if (!item) return;
-    const value = quizInput.value.trim();
-    if (!value) {
-      quizInput.focus();
-      return;
-    }
-    session.answered = true;
-    const correct = value.toLowerCase() === item.word.w.toLowerCase();
-    if (correct) session.correct += 1;
-    recordReview(item, correct);
-    quizScore.textContent = session.correct + " 分";
-    quizSpelling.classList.add("hidden");
-    quizOptions.classList.remove("hidden");
-    quizOptions.innerHTML = "";
-    showQuizFeedback(correct, item, "");
-  }
-
-  function recordReview(item, correct) {
-    const key = reviewKey(item);
-    const previous = state.review[key] || { box: 0, seen: 0, right: 0, wrong: 0 };
-    const next = Object.assign({}, previous);
-    next.seen = (previous.seen || 0) + 1;
-    next.last = dateKey(new Date());
-    if (correct) {
-      next.right = (previous.right || 0) + 1;
-      next.box = Math.min(5, (previous.box || 0) + 1);
-      next.lastWrong = false;
-      const intervals = [0, 1, 3, 7, 14, 30];
-      next.due = addDays(intervals[next.box] || 1);
-    } else {
-      next.wrong = (previous.wrong || 0) + 1;
-      next.box = 1;
-      next.lastWrong = true;
-      next.due = dateKey(new Date());
-    }
-    state.review[key] = next;
-    saveObject(STORAGE.review, state.review);
-    updateReviewStats();
-    if (state.tab === "checkin") renderCheckin();
-  }
-
-  function addDays(days) {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    return dateKey(date);
-  }
-
-  function finishReview() {
-    const session = state.reviewSession;
-    if (!session) return;
-    session.finished = true;
-    updateReviewStats();
-    quizProgress.textContent = session.items.length + " / " + session.items.length;
-    quizScore.textContent = session.correct + " 分";
-    quizModeLabel.textContent = "本组完成";
-    quizPrompt.textContent = "答对 " + session.correct + " / " + session.items.length;
-    quizIpa.textContent = "";
-    quizIpa.classList.add("hidden");
-    quizAudio.classList.add("hidden");
-    quizSpelling.classList.add("hidden");
-    quizFeedback.classList.add("hidden");
-    quizNext.classList.add("hidden");
-    quizOptions.classList.remove("hidden");
-    quizOptions.innerHTML =
-      '<button class="btn primary" type="button" data-quiz-action="again">再来一组</button>' +
-      '<button class="btn ghost" type="button" data-quiz-action="close">返回单词</button>';
-  }
-
-  function setReviewMode(mode) {
-    if (!["choice", "spelling", "listening"].includes(mode)) return;
-    state.settings.reviewMode = mode;
-    saveSettings();
-    updateReviewModeChips();
-    if (state.reviewSession && !state.reviewSession.finished) {
-      showToast("下一题开始使用新的自测方式");
-    }
+    const row = libraryList.querySelector('.library-row[data-lib-index="' + index + '"]');
+    if (row) row.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /* ---------- Views and switching ---------- */
@@ -1959,10 +1667,10 @@
     $$(".tab", tabs).forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tab));
     views.forEach((view) => view.classList.toggle("active", view.id === "view-" + tab));
 
-    if (tab !== "passage") stopPassage();
+    if (tab !== "review") stopLibrary();
     if (tab !== "words" && state.player.playing) pausePlayback();
     if (tab === "checkin") renderCheckin();
-    if (tab === "review") renderReview();
+    if (tab === "review") renderLibrary();
     if (tab === "words" && state.player.queue.length) highlightQueueItem(currentQueueItem(), true);
   }
 
@@ -2110,20 +1818,26 @@
     });
   }
 
+  function stopActiveAudio() {
+    const audio = activeAudio;
+    if (!audio) return;
+    activeAudio = null;
+    if (typeof audio.__finish === "function") audio.__finish(true);
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch (error) {
+      /* ignore */
+    }
+  }
+
   function playAudioAsync(path, rate) {
     return new Promise((resolve) => {
       if (!path) {
         resolve(false);
         return;
       }
-      if (activeAudio) {
-        try {
-          activeAudio.pause();
-          activeAudio.currentTime = 0;
-        } catch (error) {
-          /* ignore */
-        }
-      }
+      stopActiveAudio();
       const audio = new Audio(path);
       activeAudio = audio;
       audio.preload = "auto";
@@ -2137,14 +1851,13 @@
       const finish = (ok) => {
         if (finished) return;
         finished = true;
+        audio.__finish = null;
         if (activeAudio === audio) activeAudio = null;
         resolve(ok);
       };
+      audio.__finish = finish;
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
-      audio.onpause = () => {
-        if (!audio.ended) finish(false);
-      };
       audio.play().catch(() => finish(false));
       setTimeout(() => finish(true), 20000);
     });
@@ -2238,15 +1951,7 @@
   }
 
   function speechCancel() {
-    if (activeAudio) {
-      try {
-        activeAudio.pause();
-        activeAudio.currentTime = 0;
-      } catch (error) {
-        /* ignore */
-      }
-      activeAudio = null;
-    }
+    stopActiveAudio();
     if (!speechSupported) return;
     try {
       synth.cancel();
@@ -3104,7 +2809,6 @@
         voices.some((voice) => voice.voiceURI === state.settings.voiceURI);
       voiceSelect.value = savedVoice ? state.settings.voiceURI : chosenVoice.voiceURI;
     }
-    updateReviewModeChips();
   }
 
   function setStyle(style) {
@@ -3128,11 +2832,12 @@
     state.learned = {};
     state.checkins = [];
     state.review = {};
+    state.unfamiliar = {};
     state.reviewSession = null;
     saveObject(STORAGE.learned, state.learned);
     saveArray(STORAGE.checkins, state.checkins);
     saveObject(STORAGE.review, state.review);
-    if (quizCard) quizCard.classList.add("hidden");
+    saveObject(STORAGE.unfamiliar, state.unfamiliar);
     renderAll();
     showToast("学习记录已重置");
   }
@@ -3348,6 +3053,7 @@
       else if (action === "play-sentence") previewWord(word, row, "sentence");
       else if (action === "shadow-word") openShadowWord(word);
       else if (action === "toggle-learned") toggleLearned(word, actionButton);
+      else if (action === "toggle-unfamiliar") toggleUnfamiliar(word, actionButton);
     });
 
     autoPlayBtn.addEventListener("click", () => {
@@ -3366,62 +3072,79 @@
 
     markAllBtn.addEventListener("click", toggleAllLearned);
 
-    passagePlayBtn.addEventListener("click", playPassageAll);
+    if (unitFilterChips) {
+      unitFilterChips.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-filter]");
+        if (!button) return;
+        const filter = button.dataset.filter;
+        if (!["all", "unfamiliar", "learned"].includes(filter)) return;
+        state.unitFilter = filter;
+        renderWords();
+      });
+    }
 
-    passageZhBtn.addEventListener("click", () => {
-      state.passageZhVisible = !state.passageZhVisible;
-      passageZh.classList.toggle("hidden", !state.passageZhVisible);
-      if (textbookZh) textbookZh.classList.toggle("hidden", !state.passageZhVisible);
-      passageZhBtn.textContent = state.passageZhVisible ? "隐藏译文" : "显示译文";
-    });
+    if (libraryPlayBtn) libraryPlayBtn.addEventListener("click", playLibrary);
 
-    passageBody.addEventListener("click", (event) => {
-      const sentence = event.target.closest(".sentence");
-      if (!sentence) return;
-      const index = Number(sentence.dataset.index);
-      const actionButton = event.target.closest("[data-action]");
-      if (actionButton && actionButton.dataset.action === "shadow-sentence") {
-        openShadowSentence(passageSentences[index]);
-        return;
-      }
-      playPassageSentence(index);
-    });
+    if (libraryFilterChips) {
+      libraryFilterChips.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-lib-filter]");
+        if (!button) return;
+        const filter = button.dataset.libFilter;
+        if (!["all", "unfamiliar", "learned"].includes(filter)) return;
+        stopLibrary();
+        state.libraryFilter = filter;
+        renderLibrary();
+      });
+    }
 
-    passageExamples.addEventListener("click", (event) => {
-      const playButton = event.target.closest("[data-example-play]");
-      const shadowButton = event.target.closest("[data-example-shadow]");
-      if (playButton) {
-        const index = Number(playButton.dataset.examplePlay);
-        const sentence = passageExampleSentences[index];
-        if (!sentence) return;
-        stopPassage();
-        stopPlayer(true);
-        speakAsync(sentence, sentenceRate());
-        return;
-      }
-      if (shadowButton) {
-        const index = Number(shadowButton.dataset.exampleShadow);
-        const sentence = passageExampleSentences[index];
-        if (sentence) openShadowSentence(sentence);
-      }
-    });
+    if (libraryList) {
+      libraryList.addEventListener("click", (event) => {
+        const row = event.target.closest(".library-row");
+        if (!row) return;
+        const item = libraryFiltered()[Number(row.dataset.libIndex)];
+        if (!item) return;
+        const actionButton = event.target.closest("[data-lib-action]");
+        if (actionButton) {
+          const action = actionButton.dataset.libAction;
+          if (action === "unfamiliar") {
+            const next = !isUnfamiliar(item.bookId, item.unitId, item.word.w);
+            markUnfamiliar(item.bookId, item.unitId, item.word.w, next);
+            showToast(next ? "已标记为不熟" : "已取消不熟");
+            renderLibrary();
+            updateUnitProgress();
+            return;
+          }
+          if (action === "learned") {
+            const next = !isLearned(item.bookId, item.unitId, item.word.w);
+            markLearned(item.bookId, item.unitId, item.word.w, next);
+            showToast(next ? "已标记为已学会" : "已取消已学会");
+            renderLibrary();
+            updateUnitProgress();
+            if (state.tab === "checkin") renderCheckin();
+            return;
+          }
+        }
+        stopLibrary();
+        previewWord(item.word, row, "word");
+      });
+    }
 
-    textbookBody.addEventListener("click", (event) => {
-      const playButton = event.target.closest("[data-tb-play]");
-      const shadowButton = event.target.closest("[data-tb-shadow]");
-      if (playButton) {
-        const line = textbookLines[Number(playButton.dataset.tbPlay)];
-        if (!line) return;
-        stopPassage();
-        stopPlayer(true);
-        speakAsync(line.speech, sentenceRate());
-        return;
-      }
-      if (shadowButton) {
-        const line = textbookLines[Number(shadowButton.dataset.tbShadow)];
-        if (line) openShadowSentence(line.speech);
-      }
-    });
+    if (libraryMarkAllBtn) {
+      libraryMarkAllBtn.addEventListener("click", () => {
+        const book = currentBook();
+        const items = libraryItems();
+        if (!items.length) return;
+        const allLearned = items.every((item) => isLearned(book.id, item.unitId, item.word.w));
+        items.forEach((item) => {
+          markLearned(book.id, item.unitId, item.word.w, !allLearned);
+        });
+        showToast(allLearned ? "已取消本册标记" : "本册已全部标记为已学会");
+        renderLibrary();
+        renderWords();
+        updateUnitProgress();
+        if (state.tab === "checkin") renderCheckin();
+      });
+    }
 
     checkinBtn.addEventListener("click", checkIn);
     copyShare.addEventListener("click", copyShareText);
@@ -3462,50 +3185,6 @@
 
     shadowModal.addEventListener("click", (event) => {
       if (event.target === shadowModal) closeShadow();
-    });
-
-    startReviewBtn.addEventListener("click", () => startReview(false));
-    reviewWrongBtn.addEventListener("click", () => startReview(true));
-
-    reviewModeChips.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-mode]");
-      if (button) setReviewMode(button.dataset.mode);
-    });
-
-    quizOptions.addEventListener("click", (event) => {
-      const actionButton = event.target.closest("[data-quiz-action]");
-      if (actionButton) {
-        if (actionButton.dataset.quizAction === "again") startReview(false);
-        else switchTab("words");
-        return;
-      }
-      const optionButton = event.target.closest(".quiz-option");
-      if (optionButton) answerChoice(optionButton.dataset.cn);
-    });
-
-    quizAudio.addEventListener("click", () => {
-      const item = currentReviewItem();
-      if (item) speakAsync(item.word.w, wordRate());
-    });
-
-    quizSubmit.addEventListener("click", answerSpelling);
-
-    quizInput.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        answerSpelling();
-      }
-    });
-
-    quizNext.addEventListener("click", () => {
-      const session = state.reviewSession;
-      if (!session || !session.answered) return;
-      if (session.index >= session.items.length - 1) {
-        finishReview();
-        return;
-      }
-      session.index += 1;
-      renderQuizQuestion();
     });
 
     playScopeSelect.addEventListener("change", () => {
