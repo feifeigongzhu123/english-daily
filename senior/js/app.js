@@ -801,7 +801,6 @@
     const icon = word.icon || word.w.charAt(0).toUpperCase();
     const hasPhoto = !!word.image;
     const hasSentence = !!(word.en || word.zh);
-    const badge = word.extra ? '<span class="word-badge">扩展</span>' : "";
     const posLabel = posWithChinese(word.pos);
     const forms = formsForWord(word);
     const formsHTML = forms ? '<div class="word-forms">' + escapeHTML(forms) + "</div>" : "";
@@ -828,7 +827,6 @@
             (word.ipa ? '<span class="ipa">' + escapeHTML(word.ipa) + "</span>" : "") +
             (posLabel ? '<span class="pos">' + escapeHTML(posLabel) + "</span>" : "") +
             '<span class="meaning">' + escapeHTML(word.cn) + "</span>" +
-            badge +
           "</div>" +
           formsHTML +
           sentenceHTML +

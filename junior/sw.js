@@ -1,4 +1,4 @@
-const CACHE_NAME = "english-junior-2.1.1";
+const CACHE_NAME = "english-junior-2.1.2";
 
 const ASSETS = [
   "./",

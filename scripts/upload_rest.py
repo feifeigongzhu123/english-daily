@@ -92,8 +92,9 @@ def main():
         "base_tree": base_tree,
         "tree": entries,
     })
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     new_commit = rest("POST", f"/repos/{OWNER}/{REPO}/git/commits", json={
-        "message": "v2.1.1: split into 初中英语背单词 /junior/ and 高中英语背单词 /senior/",
+        "message": f"v{version}: update",
         "tree": new_tree["sha"],
         "parents": [head],
     })
